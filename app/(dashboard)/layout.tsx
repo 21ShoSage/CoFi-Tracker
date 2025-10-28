@@ -1,8 +1,7 @@
-// app/(dashboard)/layout.tsx
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 
 export default function DashboardLayout({
   children,
@@ -10,9 +9,16 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   
   const isActive = (path: string) => pathname === path
   
+  const handleLogout = () => {
+    localStorage.clear() // temporary logout
+    alert('Logged out successfully!')
+    router.push('/login') // redirect
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200 px-6 py-4">
@@ -58,10 +64,7 @@ export default function DashboardLayout({
           <div className="flex items-center gap-4">
             <span className="text-gray-700">Rinkumo</span>
             <button 
-              onClick={() => {
-                // Handle logout
-                console.log('Logout clicked')
-              }}
+              onClick={handleLogout}
               className="px-4 py-2 text-red-600 hover:bg-red-50 rounded transition-colors"
             >
               Log Out
