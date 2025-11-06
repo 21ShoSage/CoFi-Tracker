@@ -1,4 +1,5 @@
 'use client';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { useState, useEffect } from 'react';
 
 interface Transaction {
@@ -12,6 +13,7 @@ interface Transaction {
 }
 
 export default function Dashboard() {
+  
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [filteredTransactions, setFilteredTransactions] = useState<Transaction[]>([]);
   const [filters, setFilters] = useState({
@@ -62,6 +64,12 @@ export default function Dashboard() {
     .filter((t) => t.type === 'Expense')
     .reduce((sum, t) => sum + t.amount, 0);
   const currentBalance = totalIncome - totalExpenses;
+  const pieData = [
+  { name: 'Income', value: totalIncome },
+  { name: 'Expenses', value: totalExpenses },
+];
+
+const COLORS = ['#16A34A', '#EF4444']; // green for income, red for expenses
 
   // Add new transaction
   const handleAddTransaction = (e: React.FormEvent) => {
@@ -92,6 +100,7 @@ export default function Dashboard() {
   const categories = ['All Categories', ...new Set(transactions.map((t) => t.category))];
 
   return (
+    
     <div
       className="min-h-screen bg-cover bg-center bg-no-repeat p-6 text-gray-900"
       style={{
@@ -129,6 +138,8 @@ export default function Dashboard() {
             </h2>
           </div>
         </div>
+
+        
 
         {/* Filters */}
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
