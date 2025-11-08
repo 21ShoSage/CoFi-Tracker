@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Trash2, TrendingUp, TrendingDown, Wallet, Calendar, DollarSign, PieChart } from 'lucide-react';
 
 interface Transaction {
@@ -19,15 +19,21 @@ interface CategoryBudget {
   spent: number;
 }
 
+interface Category {
+  id: number;
+  name: string;
+  color: string;
+}
+
 export default function BudgetTracker() {
+  const today = new Date().toISOString().split('T')[0];
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [budget, setBudget] = useState<number>(1500);
+  const [budget, setBudget] = useState<number>(0);
   const [editingBudget, setEditingBudget] = useState(false);
-  const [startDate, setStartDate] = useState('2025-11-01');
-  const [endDate, setEndDate] = useState('2026-01-27');
-  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([
-    { name: 'Daily Meryenda', budget: 250, spent: 0 }
-  ]);
+  const [startDate, setStartDate] = useState(today);
+  const [endDate, setEndDate] = useState('');
+  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]); // ✅ new state for synced categories
   const [receivables, setReceivables] = useState<number>(0);
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
@@ -42,7 +48,23 @@ export default function BudgetTracker() {
     status: 'completed'
   });
 
-  // Metrics
+  //Load categories from localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem('categories');
+    if (stored) setCategories(JSON.parse(stored));
+  }, []);
+
+  //Sync categories across tabs
+  useEffect(() => {
+    const syncCategories = () => {
+      const updated = localStorage.getItem('categories');
+      if (updated) setCategories(JSON.parse(updated));
+    };
+    window.addEventListener('storage', syncCategories);
+    return () => window.removeEventListener('storage', syncCategories);
+  }, []);
+
+  // METRICS
   const totalIncome = transactions
     .filter((t) => t.type === 'income')
     .reduce((sum, t) => sum + t.amount, 0);
@@ -93,11 +115,10 @@ export default function BudgetTracker() {
 
   const handleAddCategory = () => {
     if (!newCategory.name || !newCategory.budget) return;
-    setCategoryBudgets([...categoryBudgets, { 
-      name: newCategory.name, 
-      budget: parseFloat(newCategory.budget),
-      spent: 0
-    }]);
+    setCategoryBudgets([
+      ...categoryBudgets,
+      { name: newCategory.name, budget: parseFloat(newCategory.budget), spent: 0 }
+    ]);
     setNewCategory({ name: '', budget: '' });
     setShowAddCategory(false);
   };
