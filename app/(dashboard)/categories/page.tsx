@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 "use client";
 
 import { useState, useEffect } from "react";
@@ -238,15 +237,5 @@ export default function CategoriesPage() {
         )}
       </section>
     </main>
-=======
-export default function CategoriesPage() {
-  return (
-    <div className="min-h-screen bg-[#fbf3ec] text-[#492520] p-6">
-      <div className="max-w-7xl mx-auto">
-        <h1 className="text-4xl font-bold text-[#522a1f] mb-4">Categories</h1>
-        <p className="text-[#7a4e41]">Categories page coming soon...</p>
-      </div>
-    </div>
->>>>>>> 1be381771cf1df0673784e9ac011eb1ee94f7707
   );
 }

@@ -21,7 +21,7 @@ export default function LoginPage() {
     e.preventDefault();
     console.log('Logging in:', formData.email, formData.password);
     // Mock success: Redirect to dashboard (replace with real auth later)
-    router.push('/dashboard');
+    router.push('/budget');
   };
 
   return (
