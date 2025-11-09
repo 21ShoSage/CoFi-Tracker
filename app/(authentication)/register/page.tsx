@@ -4,12 +4,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import bcrypt from 'bcrypt';
-
-const password = "userpassword123";
-const hashedPassword = await bcrypt.hash(password, 10); // 10 is the salt rounds
-console.log(hashedPassword);
-
 
 export default function RegisterPage() {
   const router = useRouter();
