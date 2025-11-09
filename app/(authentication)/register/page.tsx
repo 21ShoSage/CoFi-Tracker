@@ -4,6 +4,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import bcrypt from 'bcrypt';
+
+const password = "userpassword123";
+const hashedPassword = await bcrypt.hash(password, 10); // 10 is the salt rounds
+console.log(hashedPassword);
+
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -15,22 +21,45 @@ export default function RegisterPage() {
     confirmPassword: '',
   });
 
+  
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (formData.password !== formData.confirmPassword) {
-      alert('Passwords do not match');
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  if (formData.password !== formData.confirmPassword) {
+    alert('Passwords do not match');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.error || 'Something went wrong');
       return;
     }
-    
-    console.log('Registering:', formData.name, formData.email, formData.password);
-    // Mock success: Redirect to dashboard (replace with real auth later)
-    router.push('/budget');
-  };
+
+    alert('Registration successful!');
+    router.push('/login');
+  } catch (err) {
+    console.error(err);
+    alert('Server error');
+  }
+};
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#faf0e6]">

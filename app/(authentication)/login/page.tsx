@@ -4,6 +4,18 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import bcrypt from 'bcrypt';
+
+const loginPassword = "userpassword123";
+const storedHash = "$2b$10$..."; // the hashed password from DB
+
+const isValid = await bcrypt.compare(loginPassword, storedHash);
+if (isValid) {
+  console.log("Password matches!");
+} else {
+  console.log("Wrong password");
+}
+
 
 export default function LoginPage() {
   const router = useRouter();
