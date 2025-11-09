@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 //import pool from '@/lib/db';
 import bcrypt from 'bcrypt';
-import pool from '../register/route';
+import pool from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
