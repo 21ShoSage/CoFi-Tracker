@@ -10,7 +10,7 @@ const HomePage: NextPage = () => {
       }}
     >
       {/* Semi-transparent box behind the text */}
-      <div className="bg-[#faf0e6]/30 backdrop-blur-[5px] rounded-2xl px-10 py-12 text-center text-white shadow-lg">
+      <div className="bg-[#faf0e6]/30 backdrop-blur-[25px] rounded-2xl px-10 py-12 text-center text-white shadow-lg">
         {/* Website Name */}
         <h1 className="text-[#fff] text-4xl md:text-6xl font-bold mb-6 drop-shadow-lg">
           Welcome to CoFi Tracker

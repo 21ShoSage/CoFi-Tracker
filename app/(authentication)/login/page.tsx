@@ -17,12 +17,32 @@ export default function LoginPage() {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    console.log('Logging in:', formData.email, formData.password);
-    // Mock success: Redirect to dashboard (replace with real auth later)
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(formData),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.error || 'Login failed');
+      return;
+    }
+
     router.push('/budget');
-  };
+  } catch (err) {
+    console.error(err);
+    alert('Something went wrong. Please try again.');
+  }
+};
+
+
+  
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#faf0e6]">
