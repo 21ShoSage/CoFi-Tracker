@@ -29,7 +29,7 @@ export default function RegisterPage() {
     
     console.log('Registering:', formData.name, formData.email, formData.password);
     // Mock success: Redirect to dashboard (replace with real auth later)
-    router.push('/dashboard');
+    router.push('/budget');
   };
 
   return (
