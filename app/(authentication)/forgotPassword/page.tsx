@@ -7,12 +7,26 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    console.log('Sending reset to:', email);
-    setSubmitted(true);
-    // In real app: send password reset email
-  };
+  const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault()
+  try {
+    const res = await fetch('/api/forgotPass', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    })
+
+    const data = await res.json()
+    if (data.success) {
+      setSubmitted(true)
+    } else {
+      alert(data.message)
+    }
+  } catch {
+    alert('Something went wrong. Please try again.')
+  }
+}
+
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#faf0e6]">

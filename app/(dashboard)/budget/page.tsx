@@ -14,15 +14,10 @@ interface Transaction {
 }
 
 interface CategoryBudget {
+  id?: number;
   name: string;
   budget: number;
   spent: number;
-}
-
-interface Category {
-  id: number;
-  name: string;
-  color: string;
 }
 
 export default function BudgetTracker() {
@@ -33,10 +28,10 @@ export default function BudgetTracker() {
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState('');
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]); // ✅ new state for synced categories
-  const [receivables, setReceivables] = useState<number>(0);
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
+  const [isAddingNewCategory, setIsAddingNewCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategory, setNewCategory] = useState({ name: '', budget: '' });
   const [newTransaction, setNewTransaction] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -47,38 +42,86 @@ export default function BudgetTracker() {
     notes: '',
     status: 'completed'
   });
+  const [loading, setLoading] = useState(true);
 
-  //Load categories from localStorage
+  // Load data from database
   useEffect(() => {
-    const stored = localStorage.getItem('categories');
-    if (stored) setCategories(JSON.parse(stored));
+    loadData();
   }, []);
 
-  //Sync categories across tabs
-  useEffect(() => {
-    const syncCategories = () => {
-      const updated = localStorage.getItem('categories');
-      if (updated) setCategories(JSON.parse(updated));
-    };
-    window.addEventListener('storage', syncCategories);
-    return () => window.removeEventListener('storage', syncCategories);
-  }, []);
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [budgetRes, categoriesRes, transactionsRes] = await Promise.all([
+        fetch('/api/budget'),
+        fetch('/api/categories'),
+        fetch('/api/transactions')
+      ]);
 
-  // METRICS
+      if (budgetRes.ok) {
+        const budgetData = await budgetRes.json();
+        setBudget(budgetData.starting_balance || 0);
+        setStartDate(budgetData.start_date || today);
+        setEndDate(budgetData.end_date || '');
+      }
+
+      if (categoriesRes.ok) {
+        const categoriesData = await categoriesRes.json();
+        setCategoryBudgets(categoriesData);
+      }
+
+      if (transactionsRes.ok) {
+        const transactionsData = await transactionsRes.json();
+        setTransactions(transactionsData);
+      }
+    } catch (error) {
+      console.error('Error loading data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Save budget when it changes
+  const handleBudgetUpdate = async () => {
+    try {
+      await fetch('/api/budget', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          starting_balance: budget,
+          start_date: startDate,
+          end_date: endDate
+        })
+      });
+      setEditingBudget(false);
+    } catch (error) {
+      console.error('Error updating budget:', error);
+    }
+  };
+
+  // METRICS - Fixed receivables logic
   const totalIncome = transactions
-    .filter((t) => t.type === 'income')
+    .filter((t) => t.type === 'income' && t.status === 'completed')
     .reduce((sum, t) => sum + t.amount, 0);
+  
+  const pendingIncome = transactions
+    .filter((t) => t.type === 'income' && t.status === 'pending')
+    .reduce((sum, t) => sum + t.amount, 0);
+  
+  const receivables = pendingIncome; // Receivables = pending income only
+  
   const totalExpense = transactions
-    .filter((t) => t.type === 'expense')
+    .filter((t) => t.type === 'expense' && t.status === 'completed')
     .reduce((sum, t) => sum + t.amount, 0);
+  
   const balance = budget + totalIncome - totalExpense;
-  const projectedBalance = balance - receivables;
+  const projectedBalance = balance + receivables; // Add receivables, not subtract
   const totalBudgeted = categoryBudgets.reduce((sum, cat) => sum + cat.budget, 0);
 
   const updatedCategoryBudgets = categoryBudgets.map(cat => ({
     ...cat,
     spent: transactions
-      .filter(t => t.type === 'expense' && t.category === cat.name)
+      .filter(t => t.type === 'expense' && t.category === cat.name && t.status === 'completed')
       .reduce((sum, t) => sum + t.amount, 0)
   }));
 
@@ -88,46 +131,112 @@ export default function BudgetTracker() {
       Math.ceil((new Date(endDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
     ) : 0;
 
-  const handleAddTransaction = () => {
+  const handleAddTransaction = async () => {
     if (!newTransaction.date || !newTransaction.amount || !newTransaction.category) return;
-    const newEntry: Transaction = {
-      id: Date.now(),
-      date: newTransaction.date,
-      type: newTransaction.type as 'income' | 'expense',
-      category: newTransaction.category,
-      amount: parseFloat(newTransaction.amount),
-      method: newTransaction.method,
-      notes: newTransaction.notes,
-      status: newTransaction.status as 'completed' | 'pending'
-    };
-    setTransactions([...transactions, newEntry]);
-    setNewTransaction({ 
-      date: new Date().toISOString().split('T')[0], 
-      type: 'expense', 
-      category: '', 
-      amount: '', 
-      method: 'Gcash', 
-      notes: '',
-      status: 'completed'
-    });
-    setShowAddTransaction(false);
+    
+    try {
+      const response = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: newTransaction.date,
+          type: newTransaction.type,
+          category: newTransaction.category,
+          amount: parseFloat(newTransaction.amount),
+          method: newTransaction.method,
+          notes: newTransaction.notes,
+          status: newTransaction.status
+        })
+      });
+
+      if (response.ok) {
+        await loadData();
+        setNewTransaction({ 
+          date: new Date().toISOString().split('T')[0], 
+          type: 'expense', 
+          category: '', 
+          amount: '', 
+          method: 'Gcash', 
+          notes: '',
+          status: 'completed'
+        });
+        setShowAddTransaction(false);
+      }
+    } catch (error) {
+      console.error('Error adding transaction:', error);
+    }
   };
 
-  const handleAddCategory = () => {
+  const handleAddCategory = async () => {
     if (!newCategory.name || !newCategory.budget) return;
-    setCategoryBudgets([
-      ...categoryBudgets,
-      { name: newCategory.name, budget: parseFloat(newCategory.budget), spent: 0 }
-    ]);
-    setNewCategory({ name: '', budget: '' });
-    setShowAddCategory(false);
+    
+    try {
+      const response = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newCategory.name,
+          budget: parseFloat(newCategory.budget)
+        })
+      });
+
+      if (response.ok) {
+        await loadData();
+        setNewCategory({ name: '', budget: '' });
+        setShowAddCategory(false);
+      }
+    } catch (error) {
+      console.error('Error adding category:', error);
+    }
   };
 
-  const deleteTransaction = (id: number) => {
-    setTransactions(transactions.filter(t => t.id !== id));
+  const handleQuickAddCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    
+    try {
+      const response = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newCategoryName,
+          budget: 0
+        })
+      });
+
+      if (response.ok) {
+        await loadData();
+        setNewTransaction({ ...newTransaction, category: newCategoryName });
+        setNewCategoryName('');
+        setIsAddingNewCategory(false);
+      }
+    } catch (error) {
+      console.error('Error adding category:', error);
+    }
+  };
+
+  const deleteTransaction = async (id: number) => {
+    try {
+      const response = await fetch(`/api/transactions?id=${id}`, {
+        method: 'DELETE'
+      });
+
+      if (response.ok) {
+        await loadData();
+      }
+    } catch (error) {
+      console.error('Error deleting transaction:', error);
+    }
   };
 
   const unbudgetedExpenses = totalExpense - updatedCategoryBudgets.reduce((sum, cat) => sum + cat.spent, 0);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#fbf3ec] flex items-center justify-center">
+        <p className="text-[#522a1f] text-xl">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#fbf3ec] text-[#492520] p-6">
@@ -152,7 +261,7 @@ export default function BudgetTracker() {
                   className="bg-[#f7ece2] border border-[#be9e82] rounded px-3 py-2 text-xl font-bold text-[#522a1f] w-full"
                   value={budget}
                   onChange={(e) => setBudget(parseFloat(e.target.value) || 0)}
-                  onBlur={() => setEditingBudget(false)}
+                  onBlur={handleBudgetUpdate}
                   autoFocus
                 />
               ) : (
@@ -171,6 +280,7 @@ export default function BudgetTracker() {
                     className="bg-[#f7ece2] border border-[#be9e82] rounded px-2 py-1 text-[#7a4e41] text-sm"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
+                    onBlur={handleBudgetUpdate}
                   />
                 </div>
                 <div>
@@ -180,6 +290,7 @@ export default function BudgetTracker() {
                     className="bg-[#f7ece2] border border-[#be9e82] rounded px-2 py-1 text-[#7a4e41] text-sm"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
+                    onBlur={handleBudgetUpdate}
                   />
                 </div>
               </div>
@@ -218,13 +329,8 @@ export default function BudgetTracker() {
               <p className="text-[#7d523c] text-sm">Receivables</p>
               <DollarSign className="w-4 h-4 text-[#a46a5b]" />
             </div>
-            <input
-              type="number"
-              className="text-2xl font-bold bg-transparent border-none text-[#904a29] w-full focus:outline-none"
-              value={receivables}
-              onChange={(e) => setReceivables(parseFloat(e.target.value) || 0)}
-              placeholder="0.00"
-            />
+            <p className="text-2xl font-bold text-[#904a29]">₱{receivables.toFixed(2)}</p>
+            <p className="text-xs text-[#7d523c] mt-1">Pending Income</p>
           </div>
           <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
             <div className="flex justify-between items-start mb-1">
@@ -312,7 +418,6 @@ export default function BudgetTracker() {
                 <tr className="text-left text-[#7d523c] text-sm border-b border-[#be9e82]">
                   <th className="pb-3 font-semibold">Category</th>
                   <th className="pb-3 font-semibold">Budget</th>
-                  <th className="pb-3 font-semibold">Total Budget</th>
                   <th className="pb-3 font-semibold">Spent</th>
                   <th className="pb-3 font-semibold">Remaining</th>
                 </tr>
@@ -321,7 +426,6 @@ export default function BudgetTracker() {
                 {updatedCategoryBudgets.map((cat, idx) => (
                   <tr key={idx} className="border-b border-[#f3ebe4]">
                     <td className="py-3 text-[#522a1f]">{cat.name}</td>
-                    <td className="py-3 text-[#522a1f]">₱{cat.budget.toFixed(2)}</td>
                     <td className="py-3 text-[#522a1f]">₱{cat.budget.toFixed(2)}</td>
                     <td className="py-3 text-[#ec786f]">₱{cat.spent.toFixed(2)}</td>
                     <td className="py-3 text-[#277727]">₱{(cat.budget - cat.spent).toFixed(2)}</td>
@@ -360,17 +464,52 @@ export default function BudgetTracker() {
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
                 </select>
-                <select
-                  className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
-                  value={newTransaction.category}
-                  onChange={(e) => setNewTransaction({ ...newTransaction, category: e.target.value })}
-                >
-                  <option value="">Select Category</option>
-                  {categoryBudgets.map((cat, idx) => (
-                    <option key={idx} value={cat.name}>{cat.name}</option>
-                  ))}
-                  <option value="Other">Other</option>
-                </select>
+                <div className="relative">
+                  {isAddingNewCategory ? (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="New Category"
+                        className="flex-1 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                      />
+                      <button
+                        onClick={handleQuickAddCategory}
+                        className="px-3 py-2 bg-[#48a56d] text-white rounded"
+                      >
+                        ✓
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsAddingNewCategory(false);
+                          setNewCategoryName('');
+                        }}
+                        className="px-3 py-2 bg-[#b4a291] text-[#522a1f] rounded"
+                      >
+                        ✗
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] w-full"
+                      value={newTransaction.category}
+                      onChange={(e) => {
+                        if (e.target.value === '__new__') {
+                          setIsAddingNewCategory(true);
+                        } else {
+                          setNewTransaction({ ...newTransaction, category: e.target.value });
+                        }
+                      }}
+                    >
+                      <option value="">Select Category</option>
+                      {categoryBudgets.map((cat, idx) => (
+                        <option key={idx} value={cat.name}>{cat.name}</option>
+                      ))}
+                      <option value="__new__">+ Add New Category</option>
+                    </select>
+                  )}
+                </div>
                 <input
                   type="number"
                   placeholder="Amount"
@@ -455,7 +594,7 @@ export default function BudgetTracker() {
                         <span className={`px-2 py-1 rounded text-xs font-semibold ${
                           t.status === 'completed' ? 'bg-[#c9ebca] text-[#277727]' : 'bg-[#ffe4b2] text-[#c88827]'
                         }`}>
-                          ✓ {t.status}
+                          {t.status === 'completed' ? '✓' : '⏱'} {t.status}
                         </span>
                       </td>
                       <td className="py-3">
