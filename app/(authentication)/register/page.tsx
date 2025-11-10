@@ -76,7 +76,7 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit}>
           {/* Name Field */}
           <div className="mb-4">
-            <label className="block text-[#671E1E] font-medium mb-1">Full Name</label>
+            <label className="block text-[#671E1E] font-medium mb-1">Name</label>
             <input
               type="text"
               name="name"
