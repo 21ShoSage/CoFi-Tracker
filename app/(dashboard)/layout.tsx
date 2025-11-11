@@ -80,7 +80,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           <div className="font-semibold flex items-center gap-2 mr-8">
-            <span className={`text-xl text-center ${isDark ? 'text-white' : 'text-white'}`}>{userName || 'Loading...'}</span>
+            <span className={`text-xl text-center ${isDark ? 'text-gray-100' : 'text-gray-800'}`}>{userName || 'Loading...'}</span>
             <button
               onClick={handleLogout}
               className={`font-semibold px-4 py-2 rounded transition-colors ${isDark ? 'text-red-400 hover:bg-gray-700' : 'text-red-600 hover:bg-red-50'}`}

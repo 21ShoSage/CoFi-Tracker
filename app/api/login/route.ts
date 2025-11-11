@@ -7,17 +7,15 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key'
 
 export async function POST(request: Request) {
   try {
-    const { email, password } = await request.json()
 
-    if (!email || !password)
+      const { email, password } = await request.json()
+          if (!email || !password)
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
-
-    const res = await pool.query(
+        const res = await pool.query(
     'SELECT id, name, email, password FROM users WHERE email = $1',
     [email]
     );
     const user = res.rows[0];
-
 
     if (!user) return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 })
 
@@ -30,12 +28,10 @@ export async function POST(request: Request) {
     JWT_SECRET,
     { expiresIn: '1d' }
     );
-
-
-    // set cookie
+        // set cookie
     const response = NextResponse.json({
       success: true,
-      message: 'Login successful',
+            message: 'Login successful',
     })
 
     response.cookies.set('token', token, {
@@ -47,8 +43,7 @@ export async function POST(request: Request) {
 
     return response
   } catch (err) {
-    console.error(err)
+        console.error(err)
     return NextResponse.json({ error: 'Server error' }, { status: 500 })
   }
 }
-
