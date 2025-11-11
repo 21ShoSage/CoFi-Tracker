@@ -104,11 +104,11 @@ export default function CategoriesPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#fbf3ec] text-gray-900 p-8">
+    <main className="min-h-screen bg-[color:var(--background)] text-[color:var(--foreground)] p-8">
       <h1 className="text-3xl font-bold mb-6">Categories</h1>
 
       {/* Add Category Section */}
-      <section className="bg-white p-6 rounded-2xl shadow-sm border mb-6">
+  <section className="p-6 rounded-2xl shadow-sm border mb-6 bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
         <h2 className="text-lg font-semibold mb-4">Add New Category</h2>
 
         <div className="flex flex-col md:flex-row md:items-center gap-4">
@@ -145,7 +145,7 @@ export default function CategoriesPage() {
       </section>
 
       {/* Display Categories */}
-      <section className="bg-white p-6 rounded-2xl shadow-sm border">
+  <section className="p-6 rounded-2xl shadow-sm border bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-semibold">Your Categories</h2>
           {categories.length > 0 && (

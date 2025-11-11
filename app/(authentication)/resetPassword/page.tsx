@@ -1,18 +1,25 @@
-'use client'
+"use client"
 
 import { useState, useEffect } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 
 export default function ResetPasswordPage() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const token = searchParams.get('token') || ''
+  const [token, setToken] = useState('')
   
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    // read token from URL client-side to avoid SSR hooks warnings
+    try {
+      const params = new URLSearchParams(window.location.search)
+      setToken(params.get('token') || '')
+    } catch (e) {
+      setToken('')
+    }
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -42,8 +49,8 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md border-t-4 border-[#671E1E]">
+    <div className="min-h-screen flex items-center justify-center bg-[color:var(--background)]">
+      <div className="p-8 rounded-xl shadow-lg w-full max-w-md border-t-4" style={{ background: 'var(--card)', borderTopColor: 'var(--destructive)', borderColor: 'var(--border)' }}>
         <h2 className="text-2xl font-bold mb-6 text-center text-[#671E1E]">
           Reset Password
         </h2>
@@ -95,7 +102,8 @@ export default function ResetPasswordPage() {
 
             <button
               type="submit"
-              className="w-full bg-[#671E1E] text-white py-2 rounded-lg hover:bg-[#8B0000] transition-all"
+              className="w-full text-white py-2 rounded-lg transition-all"
+              style={{ background: 'var(--destructive)' }}
             >
               Reset Password
             </button>

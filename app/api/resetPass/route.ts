@@ -3,7 +3,11 @@ import pool from '@/lib/db'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcrypt'
 
-const JWT_SECRET = process.env.JWT_SECRET!
+const JWT_SECRET = process.env.JWT_SECRET
+
+if (!JWT_SECRET) {
+  console.error('Missing JWT_SECRET environment variable for resetPass route')
+}
 
 export async function POST(request: Request) {
   try {
@@ -12,18 +16,27 @@ export async function POST(request: Request) {
     if (!token || !password)
       return NextResponse.json({ success: false, message: 'Invalid request' }, { status: 400 })
 
-    // Verify token
+    // Verify token and payload
     let payload: any
     try {
+      if (!JWT_SECRET) throw new Error('Server not configured with JWT_SECRET')
       payload = jwt.verify(token, JWT_SECRET)
-    } catch {
+    } catch (verifyErr) {
+      console.error('Token verification failed:', verifyErr)
       return NextResponse.json({ success: false, message: 'Invalid or expired token' }, { status: 400 })
     }
 
-    // Find token in database
+    // Expect token payload to include userId
+    const userIdFromToken = (payload && (payload as any).userId) || (payload && (payload as any).user_id)
+    if (!userIdFromToken) {
+      console.error('Token payload missing userId:', payload)
+      return NextResponse.json({ success: false, message: 'Invalid token payload' }, { status: 400 })
+    }
+
+    // Find token in database and ensure it belongs to the same user
     const res = await pool.query(
-      'SELECT * FROM password_resets WHERE token = $1 AND expires_at > NOW()',
-      [token]
+      'SELECT * FROM password_resets WHERE token = $1 AND user_id = $2 AND expires_at > NOW()',
+      [token, userIdFromToken]
     )
 
     if (res.rowCount === 0) {
@@ -32,8 +45,8 @@ export async function POST(request: Request) {
 
     const reset = res.rows[0]
 
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(password, 10)
+  // Hash new password
+  const hashedPassword = await bcrypt.hash(password, 10)
 
     // Update user password
     await pool.query(

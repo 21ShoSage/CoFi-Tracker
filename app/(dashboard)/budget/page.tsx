@@ -1,9 +1,11 @@
+
 'use client';
 import { useState, useEffect } from 'react';
 import { Trash2, TrendingUp, TrendingDown, Wallet, Calendar, DollarSign, PieChart } from 'lucide-react';
 
+
 interface Transaction {
-  id: number;
+  transaction_id: number;
   date: string;
   type: 'income' | 'expense';
   category: string;
@@ -14,7 +16,7 @@ interface Transaction {
 }
 
 interface CategoryBudget {
-  id?: number;
+  category_id?: number;
   name: string;
   budget: number;
   spent: number;
@@ -46,17 +48,26 @@ export default function BudgetTracker() {
 
   // Load data from database
   useEffect(() => {
-    loadData();
+    const run = async () => {
+      try {
+        await loadData();
+      } catch (error) {
+        console.error('Error during data loading:', error);
+        alert('Failed to load data. Please try again later.');
+      }
+    };
+    run();
   }, []);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [budgetRes, categoriesRes, transactionsRes] = await Promise.all([
-        fetch('/api/budget'),
-        fetch('/api/categories'),
-        fetch('/api/transactions')
-      ]);
+  const [budgetRes, categoriesRes, transactionsRes] = await Promise.all([
+  fetch('/api/budget', { credentials: 'include' }),
+  fetch('/api/budget-categories', { credentials: 'include' }),
+  fetch('/api/budget-transactions', { credentials: 'include' }),
+  ]);
+
 
       if (budgetRes.ok) {
         const budgetData = await budgetRes.json();
@@ -81,11 +92,27 @@ export default function BudgetTracker() {
     }
   };
 
+  const markTransactionComplete = async (transaction_id: number) => {
+    try {
+      const res = await fetch('/api/budget-transactions', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transaction_id, status: 'completed' })
+      });
+      if (res.ok) await loadData();
+      else console.warn('Failed to mark complete', await res.text());
+    } catch (err) {
+      console.error('Error marking transaction complete:', err);
+    }
+  }
+
   // Save budget when it changes
   const handleBudgetUpdate = async () => {
     try {
-      await fetch('/api/budget', {
+      const response = await fetch('/api/budget', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           starting_balance: budget,
@@ -93,9 +120,13 @@ export default function BudgetTracker() {
           end_date: endDate
         })
       });
-      setEditingBudget(false);
+      
+      if (response.ok) {
+        setEditingBudget(false);
+      }
     } catch (error) {
       console.error('Error updating budget:', error);
+      alert('Failed to update budget');
     }
   };
 
@@ -108,14 +139,19 @@ export default function BudgetTracker() {
     .filter((t) => t.type === 'income' && t.status === 'pending')
     .reduce((sum, t) => sum + t.amount, 0);
   
-  const receivables = pendingIncome; // Receivables = pending income only
+  const receivables = pendingIncome;
   
   const totalExpense = transactions
     .filter((t) => t.type === 'expense' && t.status === 'completed')
     .reduce((sum, t) => sum + t.amount, 0);
   
   const balance = budget + totalIncome - totalExpense;
-  const projectedBalance = balance + receivables; // Add receivables, not subtract
+  // subtract pending expenses from projected balance and add pending income (receivables)
+  const pendingExpenses = transactions
+    .filter((t) => t.type === 'expense' && t.status === 'pending')
+    .reduce((sum, t) => sum + t.amount, 0);
+
+  const projectedBalance = balance + receivables - pendingExpenses;
   const totalBudgeted = categoryBudgets.reduce((sum, cat) => sum + cat.budget, 0);
 
   const updatedCategoryBudgets = categoryBudgets.map(cat => ({
@@ -132,11 +168,36 @@ export default function BudgetTracker() {
     ) : 0;
 
   const handleAddTransaction = async () => {
-    if (!newTransaction.date || !newTransaction.amount || !newTransaction.category) return;
-    
+    if (!newTransaction.date || !newTransaction.amount || !newTransaction.category) {
+      alert('Please fill in all required fields (date, category, amount)');
+      return;
+    }
+    // If category doesn't exist yet, create it automatically with budget 0
+    const categoryName = newTransaction.category.trim();
     try {
-      const response = await fetch('/api/transactions', {
+      const exists = categoryBudgets.some(cat => cat.name.toLowerCase() === categoryName.toLowerCase());
+      if (!exists) {
+        const catRes = await fetch('/api/budget-categories', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: categoryName, budget: 0 })
+        });
+        if (catRes.ok) {
+          const created = await catRes.json();
+          setCategoryBudgets(prev => [...prev, created]);
+        } else {
+          // continue anyway; backend might reject duplicates
+          console.warn('Failed to auto-create category', await catRes.text());
+        }
+      }
+    } catch (err) {
+      console.error('Error auto-creating category:', err);
+    }
+    try {
+      const response = await fetch('/api/budget-transactions', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           date: newTransaction.date,
@@ -161,18 +222,26 @@ export default function BudgetTracker() {
           status: 'completed'
         });
         setShowAddTransaction(false);
+      } else {
+        const error = await response.json();
+        alert(`Failed to add transaction: ${error.error || 'Unknown error'}`);
       }
     } catch (error) {
       console.error('Error adding transaction:', error);
+      alert('Failed to add transaction. Please try again.');
     }
   };
 
   const handleAddCategory = async () => {
-    if (!newCategory.name || !newCategory.budget) return;
+    if (!newCategory.name || !newCategory.budget) {
+      alert('Please enter category name and budget');
+      return;
+    }
     
     try {
-      const response = await fetch('/api/categories', {
+      const response = await fetch('/api/budget-categories', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newCategory.name,
@@ -184,18 +253,26 @@ export default function BudgetTracker() {
         await loadData();
         setNewCategory({ name: '', budget: '' });
         setShowAddCategory(false);
+      } else {
+        const error = await response.json();
+        alert(`Failed to add category: ${error.error || 'Unknown error'}`);
       }
     } catch (error) {
       console.error('Error adding category:', error);
+      alert('Failed to add category. Please try again.');
     }
   };
 
   const handleQuickAddCategory = async () => {
-    if (!newCategoryName.trim()) return;
+    if (!newCategoryName.trim()) {
+      alert('Please enter a category name');
+      return;
+    }
     
     try {
-      const response = await fetch('/api/categories', {
+      const response = await fetch('/api/budget-categories', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newCategoryName,
@@ -208,23 +285,35 @@ export default function BudgetTracker() {
         setNewTransaction({ ...newTransaction, category: newCategoryName });
         setNewCategoryName('');
         setIsAddingNewCategory(false);
+      } else {
+        const error = await response.json();
+        alert(`Failed to add category: ${error.error || 'Unknown error'}`);
       }
     } catch (error) {
       console.error('Error adding category:', error);
+      alert('Failed to add category. Please try again.');
     }
   };
 
   const deleteTransaction = async (id: number) => {
+    if (!confirm('Are you sure you want to delete this transaction?')) {
+      return;
+    }
+
     try {
-      const response = await fetch(`/api/transactions?id=${id}`, {
-        method: 'DELETE'
+      const response = await fetch(`/api/budget-transactions?id=${id}`, {
+        method: 'DELETE',
+        credentials: 'include'
       });
 
       if (response.ok) {
         await loadData();
+      } else {
+        alert('Failed to delete transaction');
       }
     } catch (error) {
       console.error('Error deleting transaction:', error);
+      alert('Failed to delete transaction. Please try again.');
     }
   };
 
@@ -232,14 +321,14 @@ export default function BudgetTracker() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#fbf3ec] flex items-center justify-center">
-        <p className="text-[#522a1f] text-xl">Loading...</p>
+      <div className="min-h-screen bg-[color:var(--background)] flex items-center justify-center">
+        <p className="text-[color:var(--foreground)] text-xl">Loading...</p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#fbf3ec] text-[#492520] p-6">
+    <div className="min-h-screen bg-[color:var(--background)] text-[color:var(--foreground)] p-6">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header */}
         <div className="text-center mb-4">
@@ -250,7 +339,7 @@ export default function BudgetTracker() {
         </div>
 
         {/* Budget Details Header */}
-        <div className="bg-white/90 rounded-2xl border border-[#be9e82] p-6 shadow-lg">
+  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <h2 className="text-[#844e30] text-sm mb-4 font-semibold">Budget Details</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             <div className="md:col-span-2">
@@ -310,21 +399,21 @@ export default function BudgetTracker() {
 
         {/* Key Metrics Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
+          <div className="bg-[color:var(--card)]/90 rounded-xl border p-4 shadow" style={{ borderColor: 'var(--border)' }}>
             <div className="flex justify-between items-start mb-1">
               <p className="text-[#7d523c] text-sm">Balance</p>
               <Wallet className="w-4 h-4 text-[#a46a5b]" />
             </div>
             <p className="text-2xl font-bold text-[#8b5740]">₱{balance.toFixed(2)}</p>
           </div>
-          <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
+          <div className="bg-[color:var(--card)]/90 rounded-xl border p-4 shadow" style={{ borderColor: 'var(--border)' }}>
             <div className="flex justify-between items-start mb-1">
               <p className="text-[#7d523c] text-sm">Income</p>
               <TrendingUp className="w-4 h-4 text-[#459745]" />
             </div>
             <p className="text-2xl font-bold text-[#459745]">₱{totalIncome.toFixed(2)}</p>
           </div>
-          <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
+          <div className="bg-[color:var(--card)]/90 rounded-xl border p-4 shadow" style={{ borderColor: 'var(--border)' }}>
             <div className="flex justify-between items-start mb-1">
               <p className="text-[#7d523c] text-sm">Receivables</p>
               <DollarSign className="w-4 h-4 text-[#a46a5b]" />
@@ -332,7 +421,7 @@ export default function BudgetTracker() {
             <p className="text-2xl font-bold text-[#904a29]">₱{receivables.toFixed(2)}</p>
             <p className="text-xs text-[#7d523c] mt-1">Pending Income</p>
           </div>
-          <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
+          <div className="bg-[color:var(--card)]/90 rounded-xl border p-4 shadow" style={{ borderColor: 'var(--border)' }}>
             <div className="flex justify-between items-start mb-1">
               <p className="text-[#7d523c] text-sm">Projected Balance</p>
               <Calendar className="w-4 h-4 text-[#a46a5b]" />
@@ -356,7 +445,6 @@ export default function BudgetTracker() {
               <TrendingDown className="w-4 h-4 text-[#ec786f]" />
             </div>
             <p className="text-2xl font-bold text-[#ec786f]">₱{totalExpense.toFixed(2)}</p>
-            <p className="text-xs text-[#7d523c] mt-1">Unbudgeted ₱{unbudgetedExpenses.toFixed(2)}</p>
           </div>
           <div className="bg-white/90 rounded-xl border border-[#be9e82] p-4 shadow">
             <div className="flex justify-between items-start mb-1">
@@ -364,13 +452,13 @@ export default function BudgetTracker() {
               <PieChart className="w-4 h-4 text-[#a46a5b]" />
             </div>
             <p className={`text-2xl font-bold ${(totalIncome - totalExpense) >= 0 ? 'text-[#277727]' : 'text-[#ec786f]'}`}>
-              ₱{(totalIncome - totalExpense).toFixed(2)}
+              ₱{(balance - totalExpense).toFixed(2)}
             </p>
           </div>
         </div>
 
         {/* Category Breakdown */}
-        <div className="bg-white/90 rounded-2xl border border-[#be9e82] p-6 shadow-lg">
+  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold text-[#844e30]">Category Breakdown</h2>
             <button
@@ -404,7 +492,10 @@ export default function BudgetTracker() {
                   Add
                 </button>
                 <button
-                  onClick={() => setShowAddCategory(false)}
+                  onClick={() => {
+                    setShowAddCategory(false);
+                    setNewCategory({ name: '', budget: '' });
+                  }}
                   className="px-4 py-2 bg-[#b4a291] hover:bg-[#b9b3ae] text-[#522a1f] rounded-lg transition"
                 >
                   Cancel
@@ -423,21 +514,52 @@ export default function BudgetTracker() {
                 </tr>
               </thead>
               <tbody>
-                {updatedCategoryBudgets.map((cat, idx) => (
-                  <tr key={idx} className="border-b border-[#f3ebe4]">
-                    <td className="py-3 text-[#522a1f]">{cat.name}</td>
-                    <td className="py-3 text-[#522a1f]">₱{cat.budget.toFixed(2)}</td>
-                    <td className="py-3 text-[#ec786f]">₱{cat.spent.toFixed(2)}</td>
-                    <td className="py-3 text-[#277727]">₱{(cat.budget - cat.spent).toFixed(2)}</td>
+                {updatedCategoryBudgets.length > 0 ? (
+                  updatedCategoryBudgets.map((cat, idx) => (
+                    <tr key={idx} className="border-b border-[#f3ebe4]">
+                      <td className="py-3 text-[#522a1f]">{cat.name}</td>
+                      <td className="py-3 text-[#522a1f]">₱{cat.budget.toFixed(2)}</td>
+                      <td className="py-3 text-[#ec786f]">₱{cat.spent.toFixed(2)}</td>
+                      <td className="py-3 text-[#277727]">₱{(cat.budget - cat.spent).toFixed(2)}</td>
+                      <td className="py-3">
+                        {cat.category_id ? (
+                          <button
+                            onClick={async () => {
+                              if (!confirm(`Delete category "${cat.name}"? This cannot be undone.`)) return;
+                              try {
+                                const res = await fetch(`/api/budget-categories?id=${cat.category_id}`, {
+                                  method: 'DELETE',
+                                  credentials: 'include'
+                                });
+                                if (res.ok) await loadData();
+                                else alert('Failed to delete category');
+                              } catch (err) {
+                                console.error('Error deleting category:', err);
+                                alert('Failed to delete category');
+                              }
+                            }}
+                            className="text-[#ec786f] hover:text-[#ac5e2c] transition"
+                          >
+                            Delete
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="text-center py-8 text-[#7d523c]">
+                      No categories yet. Add one to get started!
+                    </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
         </div>
 
         {/* Budget Transactions */}
-        <div className="bg-white/90 rounded-2xl border border-[#be9e82] p-6 shadow-lg">
+  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold text-[#844e30]">Budget Transactions</h2>
             <button
@@ -466,30 +588,26 @@ export default function BudgetTracker() {
                 </select>
                 <div className="relative">
                   {isAddingNewCategory ? (
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="New Category"
-                        className="flex-1 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
-                        value={newCategoryName}
-                        onChange={(e) => setNewCategoryName(e.target.value)}
-                      />
-                      <button
-                        onClick={handleQuickAddCategory}
-                        className="px-3 py-2 bg-[#48a56d] text-white rounded"
-                      >
-                        ✓
-                      </button>
-                      <button
-                        onClick={() => {
+                    <input
+                      type="text"
+                      placeholder="New Category"
+                      className="flex-1 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter') {
+                          // set as selected category; actual creation happens when transaction is added
+                          setNewTransaction({ ...newTransaction, category: newCategoryName.trim() });
                           setIsAddingNewCategory(false);
-                          setNewCategoryName('');
-                        }}
-                        className="px-3 py-2 bg-[#b4a291] text-[#522a1f] rounded"
-                      >
-                        ✗
-                      </button>
-                    </div>
+                        }
+                      }}
+                      onBlur={() => {
+                        if (newCategoryName.trim()) {
+                          setNewTransaction({ ...newTransaction, category: newCategoryName.trim() });
+                        }
+                        setIsAddingNewCategory(false);
+                      }}
+                    />
                   ) : (
                     <select
                       className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] w-full"
@@ -497,6 +615,7 @@ export default function BudgetTracker() {
                       onChange={(e) => {
                         if (e.target.value === '__new__') {
                           setIsAddingNewCategory(true);
+                          setNewCategoryName('');
                         } else {
                           setNewTransaction({ ...newTransaction, category: e.target.value });
                         }
@@ -512,6 +631,7 @@ export default function BudgetTracker() {
                 </div>
                 <input
                   type="number"
+                  step="0.01"
                   placeholder="Amount"
                   className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] placeholder-[#844e30]"
                   value={newTransaction.amount}
@@ -544,7 +664,18 @@ export default function BudgetTracker() {
               </div>
               <div className="flex gap-3 justify-end">
                 <button
-                  onClick={() => setShowAddTransaction(false)}
+                  onClick={() => {
+                    setShowAddTransaction(false);
+                    setNewTransaction({
+                      date: new Date().toISOString().split('T')[0],
+                      type: 'expense',
+                      category: '',
+                      amount: '',
+                      method: 'Gcash',
+                      notes: '',
+                      status: 'completed'
+                    });
+                  }}
                   className="px-4 py-2 bg-[#b4a291] hover:bg-[#b9b3ae] text-[#522a1f] rounded-lg transition"
                 >
                   Cancel
@@ -575,7 +706,7 @@ export default function BudgetTracker() {
               <tbody>
                 {transactions.length > 0 ? (
                   transactions.map((t) => (
-                    <tr key={t.id} className="border-b border-[#f3ebe4] hover:bg-[#f7ece2]">
+                    <tr key={t.transaction_id} className="border-b border-[#f3ebe4] hover:bg-[#f7ece2]">
                       <td className="py-3 text-[#522a1f]">{t.date}</td>
                       <td className="py-3">
                         <span className={`px-2 py-1 rounded text-xs font-semibold ${
@@ -598,12 +729,22 @@ export default function BudgetTracker() {
                         </span>
                       </td>
                       <td className="py-3">
-                        <button
-                          onClick={() => deleteTransaction(t.id)}
-                          className="text-[#ec786f] hover:text-[#ac5e2c] transition"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => deleteTransaction(t.transaction_id)}
+                            className="text-[#ec786f] hover:text-[#ac5e2c] transition"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                          {t.status === 'pending' && (
+                            <button
+                              onClick={() => markTransactionComplete(t.transaction_id)}
+                              className="px-2 py-1 bg-[#48a56d] text-white rounded text-xs hover:bg-[#3f8f57]"
+                            >
+                              Complete
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))

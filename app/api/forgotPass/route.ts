@@ -94,6 +94,12 @@ export async function POST(request: Request) {
       `,
     })
 
+    // In development/testing, optionally return the token in the response so the flow
+    // can be tested without sending/receiving email. Set SHOW_RESET_TOKEN=true in env to enable.
+    if (process.env.SHOW_RESET_TOKEN === 'true') {
+      return NextResponse.json({ success: true, message: 'Reset link sent!', token })
+    }
+
     return NextResponse.json({ success: true, message: 'Reset link sent!' })
   } catch (err) {
     console.error('Forgot password error:', err)

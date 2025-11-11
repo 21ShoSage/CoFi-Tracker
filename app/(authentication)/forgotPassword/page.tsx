@@ -29,8 +29,8 @@ export default function ForgotPasswordPage() {
 
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#faf0e6]">
-      <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md border-t-4 border-[#671E1E]">
+    <div className="min-h-screen flex items-center justify-center bg-[color:var(--background)]">
+      <div className="p-8 rounded-xl shadow-lg w-full max-w-md border-t-4" style={{ background: 'var(--card)', borderTopColor: 'var(--destructive)', borderColor: 'var(--border)' }}>
         {/* Back to Home */}
         <div className="mb-4 text-center">
           <Link href="/">
@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
         </div>
 
         {/* Title */}
-        <h2 className="text-2xl font-bold mb-6 text-center text-[#671E1E]">
+        <h2 className="text-2xl font-bold mb-6 text-center text-[color:var(--primary)]">
           Forgot Password
         </h2>
 
@@ -71,14 +71,16 @@ export default function ForgotPasswordPage() {
                   name="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#671E1E] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FFD700]"
+                  className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2"
+                  style={{ borderColor: 'var(--border)' }}
                   required
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full bg-[#671E1E] text-white py-2 rounded-lg hover:bg-[#8B0000] transition-all"
+                className="w-full text-white py-2 rounded-lg transition-all"
+                style={{ background: 'var(--destructive)' }}
               >
                 Send Reset Link
               </button>

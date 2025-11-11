@@ -1,6 +1,8 @@
 // app/layout.tsx
+// app/layout.tsx
 import './globals.css'
 import type { Metadata } from 'next'
+import ThemeToggle from '@/components/ThemeToggle'
 
 export const metadata: Metadata = {
   title: 'CoFi',
@@ -14,7 +16,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <ThemeToggle />
+        {children}
+      </body>
     </html>
   )
 }
