@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken'
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key'
+const JWT_SECRET = process.env.JWT_SECRET || '22d274c7cab67279e386f9384a135b0ca31347da58dc70af9b134ac6470730be'
 
 export function getUserIdFromRequest(request: Request): number | null {
   try {
