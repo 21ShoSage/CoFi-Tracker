@@ -1,51 +1,43 @@
-import { NextResponse } from 'next/server'
-import bcrypt from 'bcrypt'
-import jwt from 'jsonwebtoken'
-import pool from '@/lib/db'
+import { NextResponse } from 'next/server';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import pool from '@/lib/db';
+
+const JWT_SECRET = process.env.JWT_SECRET!;
+const TOKEN_MAX_AGE = 7 * 24 * 60 * 60; // 7 days
 
 export async function POST(request: Request) {
   try {
-    // Quick guard: make sure the database URL is configured
-    if (!process.env.DATABASE_URL) {
-      console.error('DATABASE_URL is not set')
-      return NextResponse.json({ error: 'Server misconfiguration: DATABASE_URL not set' }, { status: 500 })
-    }
+    if (!JWT_SECRET) throw new Error('Missing JWT_SECRET');
 
     const { email, password } = await request.json();
+    if (!email || !password) return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
 
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
-    }
+    const dbRes = await pool.query('SELECT id, name, email, password FROM users WHERE email = $1', [email]);
+    const user = dbRes.rows[0];
+    if (!user) return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
 
-    // Look for the user in the database
-    const res = await pool.query('SELECT id, email, password FROM users WHERE email = $1', [email]);
-    const user = res.rows[0];
-
-    if (!user) {
-      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
-    }
-
-    // Compare plain text password with hashed one
+    // bcrypt.compare expects hashed password in DB
     const ok = await bcrypt.compare(password, user.password);
-    if (!ok) {
-      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
-    }
+    if (!ok) return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
 
-    // Success — you can add a JWT or session cookie here
-    return NextResponse.json({
-      success: true,
-      user: { id: user.id, email: user.email },
+    // Create token payload (include minimal data)
+    const token = jwt.sign({ id: user.id, name: user.name, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
+
+    // Set HttpOnly cookie
+    const res = NextResponse.json({ success: true, user: { id: user.id, name: user.name, email: user.email } });
+    res.cookies.set('token', token, {
+      httpOnly: true,
+      maxAge: TOKEN_MAX_AGE,
+      path: '/',
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
     });
+
+    return res;
   } catch (err: any) {
-    // Log full error to server console for diagnosis
-    console.error('Login handler error:', err && (err.stack || err.message || err));
-
-    // In development return a bit more detail to help debugging
-    const devDetail = process.env.NODE_ENV === 'development' ? (err && (err.message || String(err))) : undefined
-
-    return NextResponse.json(
-      { error: 'Server error', detail: devDetail },
-      { status: 500 }
-    );
+    console.error('Login handler error:', err);
+    const detail = process.env.NODE_ENV === 'development' ? (err.message || String(err)) : undefined;
+    return NextResponse.json({ error: 'Server error', detail }, { status: 500 });
   }
 }

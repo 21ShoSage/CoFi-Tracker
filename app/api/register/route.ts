@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { Pool } from 'pg';
 import bcrypt from 'bcrypt';
 import pool from '@/lib/db';
 

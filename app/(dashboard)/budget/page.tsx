@@ -1,8 +1,49 @@
-
 'use client';
 import { useState, useEffect } from 'react';
 import { Trash2, TrendingUp, TrendingDown, Wallet, Calendar, DollarSign, PieChart } from 'lucide-react';
 
+// Import the categories hook
+interface Category {
+  id: number;
+  name: string;
+  color: string;
+}
+
+function useCategories() {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchCategories = async () => {
+    try {
+      setLoading(true);
+      const response = await fetch('/api/categories');
+      if (response.ok) {
+        const data = await response.json();
+        setCategories(data);
+        setError(null);
+      } else {
+        setError('Failed to fetch categories');
+      }
+    } catch (err) {
+      setError('Failed to fetch categories');
+      console.error('Error fetching categories:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  return {
+    categories,
+    loading: loading,
+    error,
+    refetch: fetchCategories,
+  };
+}
 
 interface Transaction {
   transaction_id: number;
@@ -24,6 +65,10 @@ interface CategoryBudget {
 
 export default function BudgetTracker() {
   const today = new Date().toISOString().split('T')[0];
+  
+  // Use the categories hook
+  const { categories: availableCategories, loading: categoriesLoading, refetch: refetchCategories } = useCategories();
+  
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budget, setBudget] = useState<number>(0);
   const [editingBudget, setEditingBudget] = useState(false);
@@ -32,8 +77,6 @@ export default function BudgetTracker() {
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [showAddCategory, setShowAddCategory] = useState(false);
-  const [isAddingNewCategory, setIsAddingNewCategory] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategory, setNewCategory] = useState({ name: '', budget: '' });
   const [newTransaction, setNewTransaction] = useState({
     date: new Date().toISOString().split('T')[0],
@@ -62,12 +105,11 @@ export default function BudgetTracker() {
   const loadData = async () => {
     try {
       setLoading(true);
-  const [budgetRes, categoriesRes, transactionsRes] = await Promise.all([
-  fetch('/api/budget', { credentials: 'include' }),
-  fetch('/api/budget-categories', { credentials: 'include' }),
-  fetch('/api/budget-transactions', { credentials: 'include' }),
-  ]);
-
+      const [budgetRes, categoriesRes, transactionsRes] = await Promise.all([
+        fetch('/api/budget', { credentials: 'include' }),
+        fetch('/api/budget-categories', { credentials: 'include' }),
+        fetch('/api/budget-transactions', { credentials: 'include' }),
+      ]);
 
       if (budgetRes.ok) {
         const budgetData = await budgetRes.json();
@@ -107,7 +149,6 @@ export default function BudgetTracker() {
     }
   }
 
-  // Save budget when it changes
   const handleBudgetUpdate = async () => {
     try {
       const response = await fetch('/api/budget', {
@@ -130,7 +171,13 @@ export default function BudgetTracker() {
     }
   };
 
-  // METRICS - Fixed receivables logic
+  // Helper function to get category color
+  const getCategoryColor = (categoryName: string) => {
+    const category = availableCategories.find(cat => cat.name === categoryName);
+    return category?.color || '#3B82F6';
+  };
+
+  // METRICS
   const totalIncome = transactions
     .filter((t) => t.type === 'income' && t.status === 'completed')
     .reduce((sum, t) => sum + t.amount, 0);
@@ -146,7 +193,6 @@ export default function BudgetTracker() {
     .reduce((sum, t) => sum + t.amount, 0);
   
   const balance = budget + totalIncome - totalExpense;
-  // subtract pending expenses from projected balance and add pending income (receivables)
   const pendingExpenses = transactions
     .filter((t) => t.type === 'expense' && t.status === 'pending')
     .reduce((sum, t) => sum + t.amount, 0);
@@ -172,7 +218,7 @@ export default function BudgetTracker() {
       alert('Please fill in all required fields (date, category, amount)');
       return;
     }
-    // If category doesn't exist yet, create it automatically with budget 0
+    
     const categoryName = newTransaction.category.trim();
     try {
       const exists = categoryBudgets.some(cat => cat.name.toLowerCase() === categoryName.toLowerCase());
@@ -187,13 +233,13 @@ export default function BudgetTracker() {
           const created = await catRes.json();
           setCategoryBudgets(prev => [...prev, created]);
         } else {
-          // continue anyway; backend might reject duplicates
           console.warn('Failed to auto-create category', await catRes.text());
         }
       }
     } catch (err) {
       console.error('Error auto-creating category:', err);
     }
+    
     try {
       const response = await fetch('/api/budget-transactions', {
         method: 'POST',
@@ -263,38 +309,6 @@ export default function BudgetTracker() {
     }
   };
 
-  const handleQuickAddCategory = async () => {
-    if (!newCategoryName.trim()) {
-      alert('Please enter a category name');
-      return;
-    }
-    
-    try {
-      const response = await fetch('/api/budget-categories', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: newCategoryName,
-          budget: 0
-        })
-      });
-
-      if (response.ok) {
-        await loadData();
-        setNewTransaction({ ...newTransaction, category: newCategoryName });
-        setNewCategoryName('');
-        setIsAddingNewCategory(false);
-      } else {
-        const error = await response.json();
-        alert(`Failed to add category: ${error.error || 'Unknown error'}`);
-      }
-    } catch (error) {
-      console.error('Error adding category:', error);
-      alert('Failed to add category. Please try again.');
-    }
-  };
-
   const deleteTransaction = async (id: number) => {
     if (!confirm('Are you sure you want to delete this transaction?')) {
       return;
@@ -317,9 +331,7 @@ export default function BudgetTracker() {
     }
   };
 
-  const unbudgetedExpenses = totalExpense - updatedCategoryBudgets.reduce((sum, cat) => sum + cat.spent, 0);
-
-  if (loading) {
+  if (loading || categoriesLoading) {
     return (
       <div className="min-h-screen bg-[color:var(--background)] flex items-center justify-center">
         <p className="text-[color:var(--foreground)] text-xl">Loading...</p>
@@ -339,7 +351,7 @@ export default function BudgetTracker() {
         </div>
 
         {/* Budget Details Header */}
-  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
+        <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <h2 className="text-[#844e30] text-sm mb-4 font-semibold">Budget Details</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             <div className="md:col-span-2">
@@ -458,7 +470,7 @@ export default function BudgetTracker() {
         </div>
 
         {/* Category Breakdown */}
-  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
+        <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold text-[#844e30]">Category Breakdown</h2>
             <button
@@ -470,17 +482,23 @@ export default function BudgetTracker() {
           </div>
           {showAddCategory && (
             <div className="mb-4 p-4 bg-[#f3ebe4] rounded-lg border border-[#be9e82]">
-              <div className="flex gap-3">
-                <input
-                  type="text"
-                  placeholder="Category Name"
-                  className="flex-1 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] placeholder-[#844e30]"
+              <div className="flex gap-3 flex-wrap">
+                {/* Category Selector with Colors */}
+                <select
+                  className="flex-1 min-w-[200px] bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
                   value={newCategory.name}
                   onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
-                />
+                >
+                  <option value="">Select Category</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="number"
-                  placeholder="Budget"
+                  placeholder="Budget Amount"
                   className="w-32 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] placeholder-[#844e30]"
                   value={newCategory.budget}
                   onChange={(e) => setNewCategory({ ...newCategory, budget: e.target.value })}
@@ -501,6 +519,16 @@ export default function BudgetTracker() {
                   Cancel
                 </button>
               </div>
+              {/* Show selected category color */}
+              {newCategory.name && (
+                <div className="mt-3 flex items-center gap-2">
+                  <div
+                    className="w-6 h-6 rounded-full border-2 border-[#be9e82]"
+                    style={{ backgroundColor: getCategoryColor(newCategory.name) }}
+                  ></div>
+                  <span className="text-sm text-[#7d523c]">Category color</span>
+                </div>
+              )}
             </div>
           )}
           <div className="overflow-x-auto">
@@ -511,13 +539,22 @@ export default function BudgetTracker() {
                   <th className="pb-3 font-semibold">Budget</th>
                   <th className="pb-3 font-semibold">Spent</th>
                   <th className="pb-3 font-semibold">Remaining</th>
+                  <th className="pb-3 font-semibold"></th>
                 </tr>
               </thead>
               <tbody>
                 {updatedCategoryBudgets.length > 0 ? (
                   updatedCategoryBudgets.map((cat, idx) => (
                     <tr key={idx} className="border-b border-[#f3ebe4]">
-                      <td className="py-3 text-[#522a1f]">{cat.name}</td>
+                      <td className="py-3">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="w-4 h-4 rounded-full"
+                            style={{ backgroundColor: getCategoryColor(cat.name) }}
+                          ></div>
+                          <span className="text-[#522a1f]">{cat.name}</span>
+                        </div>
+                      </td>
                       <td className="py-3 text-[#522a1f]">₱{cat.budget.toFixed(2)}</td>
                       <td className="py-3 text-[#ec786f]">₱{cat.spent.toFixed(2)}</td>
                       <td className="py-3 text-[#277727]">₱{(cat.budget - cat.spent).toFixed(2)}</td>
@@ -548,7 +585,7 @@ export default function BudgetTracker() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={4} className="text-center py-8 text-[#7d523c]">
+                    <td colSpan={5} className="text-center py-8 text-[#7d523c]">
                       No categories yet. Add one to get started!
                     </td>
                   </tr>
@@ -559,7 +596,7 @@ export default function BudgetTracker() {
         </div>
 
         {/* Budget Transactions */}
-  <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
+        <div className="bg-[color:var(--card)]/90 rounded-2xl border p-6 shadow-lg" style={{ borderColor: 'var(--border)' }}>
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-semibold text-[#844e30]">Budget Transactions</h2>
             <button
@@ -586,49 +623,17 @@ export default function BudgetTracker() {
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
                 </select>
-                <div className="relative">
-                  {isAddingNewCategory ? (
-                    <input
-                      type="text"
-                      placeholder="New Category"
-                      className="flex-1 bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f]"
-                      value={newCategoryName}
-                      onChange={(e) => setNewCategoryName(e.target.value)}
-                      onKeyPress={(e) => {
-                        if (e.key === 'Enter') {
-                          // set as selected category; actual creation happens when transaction is added
-                          setNewTransaction({ ...newTransaction, category: newCategoryName.trim() });
-                          setIsAddingNewCategory(false);
-                        }
-                      }}
-                      onBlur={() => {
-                        if (newCategoryName.trim()) {
-                          setNewTransaction({ ...newTransaction, category: newCategoryName.trim() });
-                        }
-                        setIsAddingNewCategory(false);
-                      }}
-                    />
-                  ) : (
-                    <select
-                      className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] w-full"
-                      value={newTransaction.category}
-                      onChange={(e) => {
-                        if (e.target.value === '__new__') {
-                          setIsAddingNewCategory(true);
-                          setNewCategoryName('');
-                        } else {
-                          setNewTransaction({ ...newTransaction, category: e.target.value });
-                        }
-                      }}
-                    >
-                      <option value="">Select Category</option>
-                      {categoryBudgets.map((cat, idx) => (
-                        <option key={idx} value={cat.name}>{cat.name}</option>
-                      ))}
-                      <option value="__new__">+ Add New Category</option>
-                    </select>
-                  )}
-                </div>
+                {/* Use available categories from Categories page */}
+                <select
+                  className="bg-white border border-[#be9e82] rounded px-3 py-2 text-[#522a1f] w-full"
+                  value={newTransaction.category}
+                  onChange={(e) => setNewTransaction({ ...newTransaction, category: e.target.value })}
+                >
+                  <option value="">Select Category</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>{cat.name}</option>
+                  ))}
+                </select>
                 <input
                   type="number"
                   step="0.01"
@@ -715,7 +720,15 @@ export default function BudgetTracker() {
                           {t.type}
                         </span>
                       </td>
-                      <td className="py-3 text-[#522a1f]">{t.category}</td>
+                      <td className="py-3">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="w-4 h-4 rounded-full"
+                            style={{ backgroundColor: getCategoryColor(t.category) }}
+                          ></div>
+                          <span className="text-[#522a1f]">{t.category}</span>
+                        </div>
+                      </td>
                       <td className={`py-3 font-semibold ${t.type === 'income' ? 'text-[#277727]' : 'text-[#ec786f]'}`}>
                         {t.type === 'income' ? '+' : ''}₱{t.amount.toFixed(2)}
                       </td>

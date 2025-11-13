@@ -23,24 +23,30 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [newCategory, setNewCategory] = useState("");
   const [selectedColor, setSelectedColor] = useState(colorOptions[0]);
-  const [editingId, setEditingId] = useState<number | null>(null); // Track which category is being edited
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editColor, setEditColor] = useState(colorOptions[0]);
+  const [loading, setLoading] = useState(false);
 
-  // Load categories from localStorage on mount
+  // Fetch categories from API on mount
   useEffect(() => {
-    const storedCategories = localStorage.getItem("categories");
-    if (storedCategories) {
-      setCategories(JSON.parse(storedCategories));
-    }
+    fetchCategories();
   }, []);
 
-  // Save categories to localStorage whenever they change
-  useEffect(() => {
-    localStorage.setItem("categories", JSON.stringify(categories));
-  }, [categories]);
+  const fetchCategories = async () => {
+    try {
+      const response = await fetch('/api/categories');
+      if (response.ok) {
+        const data = await response.json();
+        setCategories(data);
+      }
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      alert('Failed to load categories');
+    }
+  };
 
-  const addCategory = () => {
+  const addCategory = async () => {
     if (!newCategory.trim()) {
       alert("Category name cannot be empty.");
       return;
@@ -52,22 +58,66 @@ export default function CategoriesPage() {
       alert("A category with this name already exists.");
       return;
     }
-    const category: Category = {
-      id: Date.now(),
-      name: newCategory.trim(),
-      color: selectedColor,
-    };
-    setCategories((prev) => [...prev, category]);
-    setNewCategory("");
+
+    setLoading(true);
+    try {
+      const response = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newCategory.trim(),
+          color: selectedColor,
+        }),
+      });
+
+      if (response.ok) {
+        const newCat = await response.json();
+        setCategories((prev) => [...prev, newCat]);
+        setNewCategory("");
+      } else {
+        alert('Failed to add category');
+      }
+    } catch (error) {
+      console.error('Error adding category:', error);
+      alert('Failed to add category');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const deleteCategory = (id: number) => {
-    setCategories((prev) => prev.filter((cat) => cat.id !== id));
+  const deleteCategory = async (id: number) => {
+    if (!confirm('Are you sure you want to delete this category?')) return;
+
+    try {
+      const response = await fetch(`/api/categories?id=${id}`, {
+        method: 'DELETE',
+      });
+
+      if (response.ok) {
+        setCategories((prev) => prev.filter((cat) => cat.id !== id));
+      } else {
+        alert('Failed to delete category');
+      }
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      alert('Failed to delete category');
+    }
   };
 
-  const clearAllCategories = () => {
-    if (window.confirm("Are you sure you want to delete all categories?")) {
+  const clearAllCategories = async () => {
+    if (!window.confirm("Are you sure you want to delete all categories?")) return;
+
+    try {
+      // Delete all categories one by one
+      await Promise.all(
+        categories.map((cat) =>
+          fetch(`/api/categories?id=${cat.id}`, { method: 'DELETE' })
+        )
+      );
       setCategories([]);
+    } catch (error) {
+      console.error('Error clearing categories:', error);
+      alert('Failed to clear all categories');
     }
   };
 
@@ -77,7 +127,7 @@ export default function CategoriesPage() {
     setEditColor(category.color);
   };
 
-  const saveEdit = () => {
+  const saveEdit = async () => {
     if (!editName.trim()) {
       alert("Category name cannot be empty.");
       return;
@@ -91,12 +141,31 @@ export default function CategoriesPage() {
       alert("A category with this name already exists.");
       return;
     }
-    setCategories((prev) =>
-      prev.map((cat) =>
-        cat.id === editingId ? { ...cat, name: editName.trim(), color: editColor } : cat
-      )
-    );
-    setEditingId(null);
+
+    try {
+      const response = await fetch('/api/categories', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingId,
+          name: editName.trim(),
+          color: editColor,
+        }),
+      });
+
+      if (response.ok) {
+        const updatedCat = await response.json();
+        setCategories((prev) =>
+          prev.map((cat) => (cat.id === editingId ? updatedCat : cat))
+        );
+        setEditingId(null);
+      } else {
+        alert('Failed to update category');
+      }
+    } catch (error) {
+      console.error('Error updating category:', error);
+      alert('Failed to update category');
+    }
   };
 
   const cancelEdit = () => {
@@ -108,7 +177,7 @@ export default function CategoriesPage() {
       <h1 className="text-3xl font-bold mb-6">Categories</h1>
 
       {/* Add Category Section */}
-  <section className="p-6 rounded-2xl shadow-sm border mb-6 bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
+      <section className="p-6 rounded-2xl shadow-sm border mb-6 bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
         <h2 className="text-lg font-semibold mb-4">Add New Category</h2>
 
         <div className="flex flex-col md:flex-row md:items-center gap-4">
@@ -117,7 +186,9 @@ export default function CategoriesPage() {
             placeholder="e.g., Groceries, Salary, Entertainment"
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value)}
+            onKeyPress={(e) => e.key === 'Enter' && addCategory()}
             className="flex-1 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-black"
+            disabled={loading}
           />
 
           {/* Color selector */}
@@ -131,21 +202,23 @@ export default function CategoriesPage() {
                 }`}
                 style={{ backgroundColor: color }}
                 aria-label={`Select color ${color}`}
+                disabled={loading}
               ></button>
             ))}
           </div>
 
           <button
             onClick={addCategory}
-            className="bg-black text-white rounded-md px-4 py-2 hover:opacity-90"
+            disabled={loading}
+            className="bg-black text-white rounded-md px-4 py-2 hover:opacity-90 disabled:opacity-50"
           >
-            + Add Category
+            {loading ? 'Adding...' : '+ Add Category'}
           </button>
         </div>
       </section>
 
       {/* Display Categories */}
-  <section className="p-6 rounded-2xl shadow-sm border bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
+      <section className="p-6 rounded-2xl shadow-sm border bg-[color:var(--card)]" style={{ borderColor: 'var(--border)' }}>
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-semibold">Your Categories</h2>
           {categories.length > 0 && (

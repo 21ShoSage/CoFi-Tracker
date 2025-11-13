@@ -1,27 +1,28 @@
-import { NextResponse } from 'next/server'
-import jwt from 'jsonwebtoken'
+import { NextResponse } from 'next/server';
+import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key'
+const JWT_SECRET = process.env.JWT_SECRET!;
 
 export async function GET(request: Request) {
   try {
-    const cookieHeader = request.headers.get('cookie');
-    const token = cookieHeader
-      ?.split('; ')
-      .find(c => c.startsWith('token='))
-      ?.split('=')[1];
+    if (!JWT_SECRET) throw new Error('Missing JWT_SECRET');
 
-    if (!token)
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Check Authorization header first
+    const authHeader = request.headers.get('authorization') || '';
+    let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
 
-    const decoded = jwt.verify(token, JWT_SECRET) as {
-      id: number;
-      name: string;
-      email: string;
-    };
+    // Fallback to cookie
+    if (!token) {
+      const cookie = request.headers.get('cookie') || '';
+      token = cookie.split('; ').find(c => c.startsWith('token='))?.split('=')[1] || null;
+    }
 
-    return NextResponse.json({ user: decoded });
-  } catch {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const payload = jwt.verify(token, JWT_SECRET) as any;
+    return NextResponse.json({ success: true, user: payload });
+  } catch (err: any) {
+    console.error('Auth verification failed:', err);
+    return NextResponse.json({ error: 'Unauthorized', detail: process.env.NODE_ENV === 'development' ? (err.message || String(err)) : undefined }, { status: 401 });
   }
 }
