@@ -55,28 +55,34 @@ export default function RegisterPage() {
   };
 
 
-  return (
+return (
     <div className="min-h-screen flex items-center justify-center bg-[color:var(--background)]">
-      <div className="p-8 rounded-xl shadow-lg w-full max-w-md border-t-4" style={{ background: 'var(--card)', borderTopColor: 'var(--destructive)', borderColor: 'var(--border)' }}>
-        {/* Back to Home */}
+      <div
+        className="p-8 rounded-xl shadow-lg w-full max-w-md border-t-4"
+        style={{
+          background: 'var(--card)',
+          borderTopColor: 'var(--destructive)',
+          borderColor: 'var(--border)',
+        }}
+      >
         <div className="mb-4 text-center">
           <Link href="/">
-            <button className="text-[#671E1E] hover:underline text-sm">
+            <button className="text-[color:var(--primary)] hover:underline text-sm">
               ← Back to Home
             </button>
           </Link>
         </div>
 
-        {/* Title */}
         <h2 className="text-2xl font-bold mb-6 text-center text-[color:var(--primary)]">
           Register
         </h2>
 
-        {/* Form */}
         <form onSubmit={handleSubmit}>
           {/* Name Field */}
           <div className="mb-4">
-            <label className="block text-[#671E1E] font-medium mb-1">Full Name</label>
+            <label className="block text-[color:var(--primary)] font-medium mb-1">
+              Full Name
+            </label>
             <input
               type="text"
               name="name"
@@ -91,39 +97,48 @@ export default function RegisterPage() {
 
           {/* Email */}
           <div className="mb-4">
-            <label className="block text-[#671E1E] font-medium mb-1">Email</label>
+            <label className="block text-[color:var(--primary)] font-medium mb-1">
+              Email
+            </label>
             <input
               type="email"
               name="email"
               value={formData.email}
               onChange={handleInputChange}
-              className="w-full px-3 py-2 border border-[#671E1E] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FFD700]"
+              className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2"
+              style={{ borderColor: 'var(--border)' }}
               required
             />
           </div>
 
           {/* Password */}
           <div className="mb-4">
-            <label className="block text-[#671E1E] font-medium mb-1">Password</label>
+            <label className="block text-[color:var(--primary)] font-medium mb-1">
+              Password
+            </label>
             <input
               type={showPassword ? 'text' : 'password'}
               name="password"
               value={formData.password}
               onChange={handleInputChange}
-              className="w-full px-3 py-2 border border-[#671E1E] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FFD700]"
+              className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2"
+              style={{ borderColor: 'var(--border)' }}
               required
             />
           </div>
 
           {/* Confirm Password */}
           <div className="mb-4">
-            <label className="block text-[#671E1E] font-medium mb-1">Confirm Password</label>
+            <label className="block text-[color:var(--primary)] font-medium mb-1">
+              Confirm Password
+            </label>
             <input
               type={showPassword ? 'text' : 'password'}
               name="confirmPassword"
               value={formData.confirmPassword}
               onChange={handleInputChange}
-              className="w-full px-3 py-2 border border-[#671E1E] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#FFD700]"
+              className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2"
+              style={{ borderColor: 'var(--border)' }}
               required
             />
           </div>
@@ -135,9 +150,10 @@ export default function RegisterPage() {
               id="showPassword"
               checked={showPassword}
               onChange={() => setShowPassword(!showPassword)}
-              className="mr-2 accent-[#671E1E]"
+              className="mr-2"
+              style={{ accentColor: 'var(--destructive)' }}
             />
-            <label htmlFor="showPassword" className="text-[#671E1E]">
+            <label htmlFor="showPassword" className="text-[color:var(--primary)]">
               Show Password
             </label>
           </div>
@@ -152,10 +168,9 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        {/* Mode Switch */}
         <div className="mt-4 text-center">
           <Link href="/login">
-            <button className="text-[#671E1E] hover:text-[#8B0000] underline">
+            <button className="text-[color:var(--primary)] hover:underline">
               Already have an account? Login
             </button>
           </Link>

@@ -1,118 +1,76 @@
-import { NextResponse } from 'next/server'
-import pool from '@/lib/db'
-import jwt from 'jsonwebtoken'
-import nodemailer from 'nodemailer'
+import { NextResponse } from 'next/server';
+import pool from '@/lib/db';
+import crypto from 'crypto';
+import nodemailer from 'nodemailer';
 
-const JWT_SECRET = process.env.JWT_SECRET!
-
-export async function POST(request: Request) {
+export async function POST(req: Request) {
   try {
-    const { email } = await request.json()
+    const { email } = await req.json();
 
-    // Validate email
-    if (!email || !email.includes('@')) {
-      return NextResponse.json(
-        { success: false, message: 'Invalid email address.' },
-        { status: 400 }
-      )
+    if (!email) {
+      return NextResponse.json({ error: 'Email is required' }, { status: 400 });
     }
 
-    // Check environment variables
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-      console.error('Missing EMAIL_USER or EMAIL_PASS environment variables')
-      return NextResponse.json(
-        { success: false, message: 'Email service not configured.' },
-        { status: 500 }
-      )
+    // 1. Check user
+    const result = await pool.query(
+      "SELECT id FROM users WHERE email = $1",
+      [email]
+    );
+
+    const rows = result.rows;
+    if (rows.length === 0) {
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    if (!process.env.JWT_SECRET) {
-      console.error('Missing JWT_SECRET environment variable')
-      return NextResponse.json(
-        { success: false, message: 'Server configuration error.' },
-        { status: 500 }
-      )
-    }
+    const userId = rows[0].id;
 
-    // Find user
-    const res = await pool.query('SELECT id, name FROM users WHERE email = $1', [email])
-    if (res.rowCount === 0) {
-      return NextResponse.json(
-        { success: false, message: 'Email not found.' },
-        { status: 404 }
-      )
-    }
+    // 2. Generate reset token
+    const token = crypto.randomBytes(32).toString('hex');
 
-    const user = res.rows[0]
-
-    // Generate token
-    const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '15m' })
-
-    // Save token in DB
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+    // 3. Store token in DB
+    const expiresAt = new Date(Date.now() + 3600 * 1000); // 1 hour
     await pool.query(
-      'INSERT INTO password_resets (user_id, token, expires_at) VALUES ($1, $2, $3)',
-      [user.id, token, expiresAt]
-    )
+      "INSERT INTO password_resets (user_id, token, expires_at) VALUES ($1, $2, $3)",
+      [userId, token, expiresAt]
+    );
 
-    // Configure nodemailer with Gmail
+    // 4. Configure transporter safely
+    const port = Number(process.env.SMTP_PORT || 587);
+    const secure = port === 465; // true for 465, false for others
+
     const transporter = nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 587,
-      secure: false, // Use TLS
+      host: process.env.SMTP_HOST,
+      port,
+      secure,
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS, // This must be an App Password, not your regular Gmail password
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
       },
-    })
+      requireTLS: !secure, // use STARTTLS if not secure
+    });
 
-    // Verify transporter configuration
-    try {
-      await transporter.verify()
-      console.log('Email transporter verified successfully')
-    } catch (error) {
-      console.error('Email transporter verification failed:', error)
-      return NextResponse.json(
-        { success: false, message: 'Email service unavailable. Please try again later.' },
-        { status: 500 }
-      )
-    }
+    // 5. Construct reset URL
+    const resetUrl = `${process.env.NEXTAUTH_URL}/resetPassword?token=${token}`;
 
-    const resetLink = `${process.env.NEXT_PUBLIC_BASE_URL}/resetPassword?token=${token}`
-
-    // Send email
+    // 6. Send email
     await transporter.sendMail({
-      from: `"Your App" <${process.env.EMAIL_USER}>`,
+      from: `"CoFi-Tracker" <${process.env.SMTP_USER}>`,
       to: email,
-      subject: 'Password Reset Request',
+      subject: "Password Reset Request",
       html: `
-        <p>Hello ${user.name || 'User'},</p>
-        <p>You requested to reset your password. Click below to reset it:</p>
-        <p><a href="${resetLink}" target="_blank">${resetLink}</a></p>
-        <p>This link will expire in 15 minutes.</p>
-        <p>If you didn't request this, please ignore this email.</p>
+        <p>You requested a password reset. Click the link below to reset your password:</p>
+        <a href="${resetUrl}">${resetUrl}</a>
+        <p>This link expires in 1 hour.</p>
       `,
-    })
+    });
 
-    // In development/testing, optionally return the token in the response so the flow
-    // can be tested without sending/receiving email. Set SHOW_RESET_TOKEN=true in env to enable.
-    if (process.env.SHOW_RESET_TOKEN === 'true') {
-      return NextResponse.json({ success: true, message: 'Reset link sent!', token })
-    }
+    return NextResponse.json({
+      success: true,
+      message: 'Password reset email sent',
+    });
 
-    return NextResponse.json({ success: true, message: 'Reset link sent!' })
-  } catch (err) {
-    console.error('Forgot password error:', err)
-    
-    // More specific error messages
-    if (err instanceof Error) {
-      console.error('Error message:', err.message)
-      console.error('Error stack:', err.stack)
-    }
-    
-    return NextResponse.json(
-      { success: false, message: 'Something went wrong. Please try again later.' },
-      { status: 500 }
-    )
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
